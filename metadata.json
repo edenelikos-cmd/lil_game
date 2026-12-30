@@ -1,0 +1,6 @@
+{
+  "name": "Serpent 84",
+  "description": "Retro arcade Snake game with smooth touch controls, random power-ups, five game modes, unlockable skins, and global high-score leaderboards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,175 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private player profile storing retro arcade handle, progression tokens, stats, personal bests, unlocked skins, and display preferences. Contains no email or contact PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 18,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "tokens": {
+          "type": "integer",
+          "description": "Spendable arcade tokens earned from playing runs."
+        },
+        "totalApples": {
+          "type": "integer",
+          "description": "Cumulative apples eaten across all modes."
+        },
+        "gamesPlayed": {
+          "type": "integer",
+          "description": "Total completed runs."
+        },
+        "powerUpsCollected": {
+          "type": "integer",
+          "description": "Total power-ups picked up across all runs."
+        },
+        "bestScores": {
+          "type": "object",
+          "description": "Map of GameMode to highest achieved integer score."
+        },
+        "unlockedSkins": {
+          "type": "array",
+          "description": "Bounded list of unlocked skin IDs (max 16)."
+        },
+        "selectedSkin": {
+          "type": "string",
+          "enum": [
+            "phosphor",
+            "amber",
+            "cherry",
+            "glacier",
+            "copperhead",
+            "magma",
+            "cobalt",
+            "champion"
+          ]
+        },
+        "selectedTheme": {
+          "type": "string",
+          "enum": ["crt_green", "amber_glass", "midnight", "handheld_lcd"]
+        },
+        "crtEnabled": {
+          "type": "boolean"
+        },
+        "soundEnabled": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "handle",
+        "tokens",
+        "totalApples",
+        "gamesPlayed",
+        "powerUpsCollected",
+        "bestScores",
+        "unlockedSkins",
+        "selectedSkin",
+        "selectedTheme",
+        "crtEnabled",
+        "soundEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LeaderboardEntry": {
+      "title": "LeaderboardEntry",
+      "description": "Public global high-score record for one player in one game mode. Contains no PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "handle": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 18,
+          "pattern": "^[a-zA-Z0-9_\\- ]+$"
+        },
+        "mode": {
+          "type": "string",
+          "enum": ["classic", "wrap", "maze", "time_attack", "speed"]
+        },
+        "score": {
+          "type": "integer",
+          "description": "Highest achieved integer score in this mode."
+        },
+        "length": {
+          "type": "integer",
+          "description": "Snake length reached on the high-score run."
+        },
+        "powerUps": {
+          "type": "integer",
+          "description": "Power-ups collected on the high-score run."
+        },
+        "skinId": {
+          "type": "string",
+          "enum": [
+            "phosphor",
+            "amber",
+            "cherry",
+            "glacier",
+            "copperhead",
+            "magma",
+            "cobalt",
+            "champion"
+          ]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "handle",
+        "mode",
+        "score",
+        "length",
+        "powerUps",
+        "skinId",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user progression, unlocks, and settings owned by userId."
+    },
+    "/leaderboards/{mode}/entries/{userId}": {
+      "schema": {
+        "$ref": "#/entities/LeaderboardEntry"
+      },
+      "description": "Public per-mode global leaderboard storing each player's personal best score."
+    }
+  }
+}

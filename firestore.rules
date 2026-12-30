@@ -1,0 +1,209 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny everything
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidHandle(handle) {
+      return handle is string
+        && handle.size() >= 2
+        && handle.size() <= 18
+        && handle.matches('^[a-zA-Z0-9_\\- ]+$');
+    }
+
+    function isValidMode(mode) {
+      return mode is string
+        && mode in ['classic', 'wrap', 'maze', 'time_attack', 'speed'];
+    }
+
+    function isValidSkin(skin) {
+      return skin is string
+        && skin in ['phosphor', 'amber', 'cherry', 'glacier', 'copperhead', 'magma', 'cobalt', 'champion'];
+    }
+
+    function isValidTheme(theme) {
+      return theme is string
+        && theme in ['crt_green', 'amber_glass', 'midnight', 'handheld_lcd'];
+    }
+
+    function isValidScoreInt(val, maxVal) {
+      return val is int && val >= 0 && val <= maxVal;
+    }
+
+    function isValidBestScores(scores) {
+      return scores is map
+        && scores.keys().hasAll(['classic', 'wrap', 'maze', 'time_attack', 'speed'])
+        && scores.keys().hasOnly(['classic', 'wrap', 'maze', 'time_attack', 'speed'])
+        && isValidScoreInt(scores.classic, 999999)
+        && isValidScoreInt(scores.wrap, 999999)
+        && isValidScoreInt(scores.maze, 999999)
+        && isValidScoreInt(scores.time_attack, 999999)
+        && isValidScoreInt(scores.speed, 999999);
+    }
+
+    function isValidUnlockedSkins(list) {
+      return list is list
+        && list.size() >= 1
+        && list.size() <= 16
+        && list[0] is string
+        && list.hasOnly(['phosphor', 'amber', 'cherry', 'glacier', 'copperhead', 'magma', 'cobalt', 'champion']);
+    }
+
+    function isValidUserProfile(data) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isValidHandle(data.handle)
+        && isValidScoreInt(data.tokens, 999999)
+        && isValidScoreInt(data.totalApples, 999999)
+        && isValidScoreInt(data.gamesPlayed, 999999)
+        && isValidScoreInt(data.powerUpsCollected, 999999)
+        && isValidBestScores(data.bestScores)
+        && isValidUnlockedSkins(data.unlockedSkins)
+        && isValidSkin(data.selectedSkin)
+        && isValidTheme(data.selectedTheme)
+        && data.crtEnabled is bool
+        && data.soundEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardEntry(data, mode) {
+      return data.uid is string
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && isValidHandle(data.handle)
+        && isValidMode(mode)
+        && data.mode == mode
+        && data.score is int
+        && data.score > 0
+        && data.score <= 999999
+        && data.length is int
+        && data.length >= 1
+        && data.length <= 5000
+        && isValidScoreInt(data.powerUps, 1000)
+        && isValidSkin(data.skinId)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // Private user progression profiles (no PII stored, owner-only access)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll([
+          'uid', 'handle', 'tokens', 'totalApples', 'gamesPlayed',
+          'powerUpsCollected', 'bestScores', 'unlockedSkins',
+          'selectedSkin', 'selectedTheme', 'crtEnabled', 'soundEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid', 'handle', 'tokens', 'totalApples', 'gamesPlayed',
+          'powerUpsCollected', 'bestScores', 'unlockedSkins',
+          'selectedSkin', 'selectedTheme', 'crtEnabled', 'soundEnabled',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidUserProfile(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'handle', 'tokens', 'totalApples', 'gamesPlayed',
+          'powerUpsCollected', 'bestScores', 'unlockedSkins',
+          'selectedSkin', 'selectedTheme', 'crtEnabled', 'soundEnabled',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+    }
+
+    // Public global leaderboards (non-PII arcade scores only, one best doc per player per mode)
+    match /leaderboards/{mode}/entries/{userId} {
+      allow get: if isValidMode(mode) && isValidId(userId);
+      allow list: if isValidMode(mode) && existing().score > 0;
+
+      allow create: if isVerified()
+        && isValidMode(mode)
+        && isValidId(userId)
+        && isOwner(userId)
+        && incoming().keys().hasAll([
+          'uid', 'handle', 'mode', 'score', 'length',
+          'powerUps', 'skinId', 'createdAt', 'updatedAt'
+        ])
+        && incoming().keys().hasOnly([
+          'uid', 'handle', 'mode', 'score', 'length',
+          'powerUps', 'skinId', 'createdAt', 'updatedAt'
+        ])
+        && isValidLeaderboardEntry(incoming(), mode)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidMode(mode)
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidLeaderboardEntry(incoming(), mode)
+        && incoming().uid == existing().uid
+        && incoming().mode == existing().mode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          // Action: New personal high score
+          (incoming().score > existing().score
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'handle', 'score', 'length', 'powerUps', 'skinId', 'updatedAt'
+            ]))
+          ||
+          // Action: Update arcade handle without altering score
+          (incoming().score == existing().score
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'handle', 'updatedAt'
+            ]))
+        );
+
+      allow delete: if false;
+    }
+  }
+}
